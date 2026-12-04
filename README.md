@@ -41,6 +41,30 @@ pnpm build:extension
 pnpm test
 ```
 
+## API d'automatisation (n8n, scripts)
+
+Depuis **Paramètres → Accès n8n**, chaque utilisateur peut générer une clé `jl_n8n_…` (une seule active, affichée une fois, stockée hashée en SHA-256). Elle s'envoie en `Authorization: Bearer <clé>`.
+
+- **Par défaut** : lecture seule de la liste des plateformes (`GET /api/automation/platforms`).
+- **Avec la case « gestion des candidatures » cochée** (scope `applications:write`) : la clé est aussi acceptée sur une liste blanche d'endpoints existants, avec exactement la même logique métier et le même scoping `userId` que le dashboard. La suppression n'est jamais autorisée.
+
+| Action | Requête |
+|---|---|
+| Rechercher ses candidatures | `GET /api/applications?search=Devoteam` |
+| Lire une candidature | `GET /api/applications/:id` |
+| Créer une offre | `POST /api/job-postings` (`url`, `source: "manual"`, `title`, `company`, …) |
+| Créer la candidature liée | `POST /api/applications` (`jobPostingId`, `status`) |
+| Changer le statut | `PATCH /api/applications/:id` → `{ "status": "rejected" }` |
+| Ajouter un entretien / un événement | `PATCH /api/applications/:id` → `{ "event": { "type": "interview_scheduled", "at": "2026-12-10T14:30:00.000Z" } }` |
+
+```bash
+curl -X PATCH https://joblog.arthurjenck.com/api/applications/<id> \
+  -H "Authorization: Bearer $JOBLOG_KEY" -H "Content-Type: application/json" \
+  -d '{"event":{"type":"interview_scheduled","at":"2026-12-10T14:30:00.000Z"}}'
+```
+
+Un endpoint n'accepte la clé que s'il le déclare explicitement (`automation: 'applications:write'` dans son `method(...)`). Les clés existantes, créées sans scope, restent en lecture seule.
+
 ## TODO / Roadmap
 
 - **Publication sur les stores** — Chrome Web Store, Firefox AMO, Edge Add-ons. L'extension est buildable mais non soumise. Vérifier les builds Firefox / Edge (WXT les supporte, non testés).

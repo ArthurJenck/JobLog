@@ -9,6 +9,7 @@ import { getExtensionJwtSecret } from '../env.js';
 import { checkRateLimit, getClientIp } from '../rate-limit.js';
 import { secretEquals } from '../secret-compare.js';
 import { assertWriteMaintenanceInactive } from '../maintenance.js';
+import { getScopedAutomationUserId, type AutomationScope } from '../automation-token.js';
 import { ApiError } from './errors.js';
 
 export interface SessionUser {
@@ -71,6 +72,15 @@ export async function getSessionUser(req: VercelRequest): Promise<SessionUser | 
   return { id: session.user.id, email: session.user.email, name: session.user.name };
 }
 
+async function getAutomationUser(req: VercelRequest, scope: AutomationScope): Promise<SessionUser | null> {
+  const userId = await getScopedAutomationUserId(req.headers['authorization'], scope);
+  if (!userId || !ObjectId.isValid(userId)) return null;
+  const col = await getCollection('user');
+  const doc = await col.findOne({ _id: new ObjectId(userId) }, { projection: { email: 1, name: 1 } });
+  if (!doc || typeof doc.email !== 'string') return null;
+  return { id: userId, email: doc.email, name: typeof doc.name === 'string' ? doc.name : null };
+}
+
 export type AuthMode = 'session' | 'cron' | 'public';
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
@@ -96,6 +106,7 @@ interface BaseMethodDef<TQuery, TBody> {
 
 export interface SessionMethodDef<TQuery = unknown, TBody = unknown> extends BaseMethodDef<TQuery, TBody> {
   auth?: 'session';
+  automation?: AutomationScope;
   handle(ctx: {
     user: SessionUser;
     query: TQuery;
@@ -142,6 +153,9 @@ export function defineHandler<T extends MethodTable>(methods: T) {
 
       if (authMode === 'session') {
         user = await getSessionUser(req);
+        if (!user && 'automation' in def && def.automation) {
+          user = await getAutomationUser(req, def.automation);
+        }
         if (!user) throw ApiError.unauthorized();
       } else if (authMode === 'cron') {
         const authHeader = req.headers['authorization'];

@@ -47,6 +47,7 @@ const CreateJobPostingSchema = z.object({
 
 export default defineHandler({
   POST: method({
+    automation: 'applications:write',
     maintenanceSensitive: true,
     body: CreateJobPostingSchema,
     async handle({ user, body: data, res }) {

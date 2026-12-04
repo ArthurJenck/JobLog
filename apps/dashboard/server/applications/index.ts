@@ -78,6 +78,7 @@ const SORT_FIELD_MAP: Record<string, string> = {
 
 export default defineHandler({
   GET: method({
+    automation: 'applications:write',
     async handle({ user, query }) {
       const userId = user.id;
       const {
@@ -328,6 +329,7 @@ export default defineHandler({
     },
   }),
   POST: method({
+    automation: 'applications:write',
     maintenanceSensitive: true,
     body: CreateApplicationSchema,
     async handle({ user, body }) {

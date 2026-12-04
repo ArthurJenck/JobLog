@@ -139,12 +139,14 @@ async function reminderSchedule(app: ApplicationDoc, userId: string, from = Date
 
 export default defineHandler({
   GET: method({
+    automation: 'applications:write',
     async handle({ user, query }) {
       const { id } = query as { id: string };
       return { json: await loadApplicationWithJob(user.id, await resolveTarget(user.id, id)) };
     },
   }),
   PATCH: method({
+    automation: 'applications:write',
     maintenanceSensitive: true,
     body: PatchEnvelopeSchema,
     async handle({ user, query, body }) {
