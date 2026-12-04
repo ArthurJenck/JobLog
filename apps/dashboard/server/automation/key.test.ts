@@ -53,11 +53,11 @@ describe('/api/automation/key scopes', () => {
     const { updateOne } = mockCollections();
 
     const res = response();
-    await handler(request('POST', { scopes: ['applications:write'] }), res);
+    await handler(request('POST', { scopes: ['applications:readwrite'] }), res);
 
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ scopes: ['applications:write'] });
-    expect(updateOne.mock.calls[0][1].$set.scopes).toEqual(['applications:write']);
+    expect(res.body).toMatchObject({ scopes: ['applications:readwrite'] });
+    expect(updateOne.mock.calls[0][1].$set.scopes).toEqual(['applications:readwrite']);
   });
 
   it('creates a read-only key when no body is sent', async () => {

@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-const WRITE_SCOPE = 'applications:write';
+const WRITE_SCOPE = 'applications:readwrite';
 
 export function AutomationAccess() {
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -96,15 +96,17 @@ export function AutomationAccess() {
           onCheckedChange={(value) => setAllowWrite(value === true)}
         />
         <Label htmlFor="automation-applications-write" className="text-xs font-normal leading-snug">
-          Autoriser aussi la gestion des candidatures : ajouter une offre, changer un statut, ajouter un entretien
-          ou un événement. La suppression reste impossible. S'applique à la prochaine clé générée.
+          Autoriser aussi la lecture et la gestion des candidatures : la clé pourra lire tes candidatures et tes
+          offres (sans les notes ni les contacts), ajouter une offre, changer un statut et ajouter un entretien ou un
+          événement. Elle ne pourra ni supprimer, ni modifier l'historique, les notes, les contacts ou les relances.
+          Garde-la secrète : elle n'expire pas tant que tu ne la révoques pas. S'applique à la prochaine clé générée.
         </Label>
       </div>
       <p className="text-xs text-muted-foreground">
         {configured === null
           ? 'Chargement…'
           : configured
-            ? canWrite ? 'Clé active — lecture des plateformes et gestion des candidatures' : 'Clé active — lecture des plateformes'
+            ? canWrite ? 'Clé active — plateformes + lecture et gestion des candidatures' : 'Clé active — lecture des plateformes'
             : 'Aucune clé active'}
       </p>
       {token && (

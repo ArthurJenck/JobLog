@@ -22,6 +22,7 @@ import {
 import { resolveApplicationId } from './aliases.js';
 import { loadApplicationWithJob } from './with-job.js';
 import { resolveJobPostingIdentity } from '../job-postings/url-identity.js';
+import { withoutPrivateFields } from '../automation/redact.js';
 
 const ReminderPatchSchema = z.object({
   enabled: z.boolean().optional(),
@@ -81,6 +82,11 @@ const PatchJobPostingSchema = z.object({
   url: z.string().url().optional(),
 }).strict();
 
+const AutomationPatchSchema = z.union([
+  z.object({ event: AddEventSchema }).strict(),
+  z.object({ status: z.enum(APPLICATION_STATUSES) }).strict(),
+]);
+
 const PatchEnvelopeSchema = z.union([
   z.object({ event: AddEventSchema }).strict(),
   z.object({ jobPosting: PatchJobPostingSchema }).strict(),
@@ -139,14 +145,16 @@ async function reminderSchedule(app: ApplicationDoc, userId: string, from = Date
 
 export default defineHandler({
   GET: method({
-    automation: 'applications:write',
-    async handle({ user, query }) {
+    automation: 'applications:readwrite',
+    async handle({ user, authMethod, query }) {
       const { id } = query as { id: string };
-      return { json: await loadApplicationWithJob(user.id, await resolveTarget(user.id, id)) };
+      const application = await loadApplicationWithJob(user.id, await resolveTarget(user.id, id));
+      return { json: authMethod === 'automation' ? withoutPrivateFields(application) : application };
     },
   }),
   PATCH: method({
-    automation: 'applications:write',
+    automation: 'applications:readwrite',
+    automationBody: AutomationPatchSchema,
     maintenanceSensitive: true,
     body: PatchEnvelopeSchema,
     async handle({ user, query, body }) {

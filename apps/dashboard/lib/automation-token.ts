@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getCollection } from './db.js';
 
-export const AUTOMATION_SCOPES = ['applications:write'] as const;
+export const AUTOMATION_SCOPES = ['applications:readwrite'] as const;
 export type AutomationScope = (typeof AUTOMATION_SCOPES)[number];
 
 export function hashAutomationToken(token: string) {

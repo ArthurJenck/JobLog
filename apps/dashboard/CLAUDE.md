@@ -21,7 +21,7 @@ export default defineHandler({
 });
 ```
 
-- `automation: 'applications:write'` (optionnel, mode `session` uniquement) : accepte aussi une clé n8n `jl_n8n_…` portant ce scope. À n'ajouter que sur des endpoints sans effet destructif ; jamais sur un `DELETE`.
+- `automation: 'applications:readwrite'` (optionnel, mode `session` uniquement) : accepte aussi une clé n8n `jl_n8n_…` portant ce scope (limite 60 lectures / 20 écritures par minute et par clé). Ajouter `automationBody` pour restreindre le corps accepté via la clé à des opérations non destructives, et utiliser `authMethod` (`'automation'`) dans `handle` pour masquer les champs privés (`withoutPrivateFields` de `server/automation/redact.ts`) ou refuser d'écraser des données. Jamais sur un `DELETE`.
 - `auth` : `'session'` (défaut, exige un utilisateur connecté — cookie better-auth ou bearer JWT extension), `'cron'` (bearer `CRON_SECRET`, comparé via `secretEquals` de `lib/secret-compare.ts`), `'public'` (aucune auth). Le `handle` reçoit `user: SessionUser` en mode `session`, `user: SessionUser | null` sinon.
 - `query`/`body` : schémas Zod. **Toujours valider** ce qui vient du client — pas d'accès direct à `req.query`/`req.body` non typé dans `handle`.
 - `rateLimit: { max, windowMs, scope? }` : à ajouter sur tout endpoint qui appelle une API externe payante ou peut être spammé (voir `lib/rate-limit.ts`, fenêtres fixes Mongo TTL). `scope` par défaut : `<path>:<userId ou IP>`.
