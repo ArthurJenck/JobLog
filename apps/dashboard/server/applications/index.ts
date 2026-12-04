@@ -5,6 +5,7 @@ import { defineHandler, method } from '../../lib/http/define-handler.js';
 import { ApiError } from '../../lib/http/errors.js';
 import { buildStatusChangeUpdates } from '../../lib/application-status.js';
 import { getReminderDefaultDays } from '../../lib/notification-settings.js';
+import { withoutPrivateFields } from '../automation/redact.js';
 import {
   APPLICATION_STATUSES,
   ACTIVE_STATUSES,
@@ -78,7 +79,8 @@ const SORT_FIELD_MAP: Record<string, string> = {
 
 export default defineHandler({
   GET: method({
-    async handle({ user, query }) {
+    automation: 'applications:readwrite',
+    async handle({ user, authMethod, query }) {
       const userId = user.id;
       const {
         status,
@@ -274,7 +276,8 @@ export default defineHandler({
           : null,
       }));
 
-      return { json: { data: results, total, page: pageNum, pageSize: pageSizeNum } };
+      const data = authMethod === 'automation' ? results.map(withoutPrivateFields) : results;
+      return { json: { data, total, page: pageNum, pageSize: pageSizeNum } };
     },
   }),
   PATCH: method({
@@ -328,6 +331,7 @@ export default defineHandler({
     },
   }),
   POST: method({
+    automation: 'applications:readwrite',
     maintenanceSensitive: true,
     body: CreateApplicationSchema,
     async handle({ user, body }) {

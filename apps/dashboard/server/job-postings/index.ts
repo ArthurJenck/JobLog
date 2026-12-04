@@ -47,9 +47,10 @@ const CreateJobPostingSchema = z.object({
 
 export default defineHandler({
   POST: method({
+    automation: 'applications:readwrite',
     maintenanceSensitive: true,
     body: CreateJobPostingSchema,
-    async handle({ user, body: data, res }) {
+    async handle({ user, authMethod, body: data, res }) {
       try {
         await assertDedupMigrationWritesAllowed();
       } catch (error) {
@@ -75,6 +76,9 @@ export default defineHandler({
       const col = await getCollection<JobPostingDoc>('job_postings');
       let existing = await col.findOne({ userId, dedup_key: identity.dedupKey });
       existing ??= await col.findOne({ userId, url_hash: sha256(data.url) });
+      if (existing?._id && authMethod === 'automation') {
+        return { json: { jobPostingId: existing._id.toString(), cached: true, repaired: false } };
+      }
       const now = new Date();
       const scrapeMethod = data.scrape_method ?? 'manual';
       const providedFields = await buildProvidedFields(data);

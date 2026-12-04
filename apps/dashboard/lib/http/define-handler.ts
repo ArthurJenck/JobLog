@@ -9,6 +9,7 @@ import { getExtensionJwtSecret } from '../env.js';
 import { checkRateLimit, getClientIp } from '../rate-limit.js';
 import { secretEquals } from '../secret-compare.js';
 import { assertWriteMaintenanceInactive } from '../maintenance.js';
+import { getScopedAutomationUserId, type AutomationScope } from '../automation-token.js';
 import { ApiError } from './errors.js';
 
 export interface SessionUser {
@@ -71,7 +72,23 @@ export async function getSessionUser(req: VercelRequest): Promise<SessionUser | 
   return { id: session.user.id, email: session.user.email, name: session.user.name };
 }
 
+export const AUTOMATION_RATE_LIMITS = {
+  read: { max: 60, windowMs: 60_000 },
+  write: { max: 20, windowMs: 60_000 },
+} as const;
+
+async function getAutomationUser(req: VercelRequest, scope: AutomationScope): Promise<SessionUser | null> {
+  const userId = await getScopedAutomationUserId(req.headers['authorization'], scope);
+  if (!userId || !ObjectId.isValid(userId)) return null;
+  const col = await getCollection('user');
+  const doc = await col.findOne({ _id: new ObjectId(userId) }, { projection: { email: 1, name: 1 } });
+  if (!doc || typeof doc.email !== 'string') return null;
+  await touchLastActive(userId);
+  return { id: userId, email: doc.email, name: typeof doc.name === 'string' ? doc.name : null };
+}
+
 export type AuthMode = 'session' | 'cron' | 'public';
+export type AuthMethod = 'session' | 'automation' | 'cron' | 'public';
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 export interface RateLimitOption {
@@ -96,8 +113,11 @@ interface BaseMethodDef<TQuery, TBody> {
 
 export interface SessionMethodDef<TQuery = unknown, TBody = unknown> extends BaseMethodDef<TQuery, TBody> {
   auth?: 'session';
+  automation?: AutomationScope;
+  automationBody?: ZodType<NoInfer<TBody>>;
   handle(ctx: {
     user: SessionUser;
+    authMethod: AuthMethod;
     query: TQuery;
     body: TBody;
     req: VercelRequest;
@@ -109,6 +129,7 @@ export interface PublicOrCronMethodDef<TQuery = unknown, TBody = unknown> extend
   auth: 'cron' | 'public';
   handle(ctx: {
     user: SessionUser | null;
+    authMethod: AuthMethod;
     query: TQuery;
     body: TBody;
     req: VercelRequest;
@@ -138,11 +159,25 @@ export function defineHandler<T extends MethodTable>(methods: T) {
       if (!def) throw ApiError.methodNotAllowed();
 
       const authMode: AuthMode = def.auth ?? 'session';
+      let authMethod: AuthMethod = authMode;
       let user: SessionUser | null = null;
 
       if (authMode === 'session') {
         user = await getSessionUser(req);
+        if (!user && 'automation' in def && def.automation) {
+          user = await getAutomationUser(req, def.automation);
+          if (user) authMethod = 'automation';
+        }
         if (!user) throw ApiError.unauthorized();
+        if (authMethod === 'automation') {
+          const kind = httpMethod === 'GET' ? 'read' : 'write';
+          const limit = AUTOMATION_RATE_LIMITS[kind];
+          const result = await checkRateLimit({ key: `automation:${kind}:${user.id}`, ...limit });
+          if (!result.allowed) {
+            if (result.retryAfter) res.setHeader('Retry-After', String(result.retryAfter));
+            throw ApiError.rateLimited(result.retryAfter);
+          }
+        }
       } else if (authMode === 'cron') {
         const authHeader = req.headers['authorization'];
         if (!secretEquals(authHeader, `Bearer ${process.env.CRON_SECRET}`)) {
@@ -171,13 +206,16 @@ export function defineHandler<T extends MethodTable>(methods: T) {
       }
 
       let body: unknown = req.body;
-      if (def.body) {
-        const parsed = def.body.safeParse(req.body);
+      const bodySchema = authMethod === 'automation' && 'automationBody' in def && def.automationBody
+        ? def.automationBody
+        : def.body;
+      if (bodySchema) {
+        const parsed = bodySchema.safeParse(req.body);
         if (!parsed.success) throw ApiError.validation(parsed.error.flatten());
         body = parsed.data;
       }
 
-      const result = await def.handle({ user, query, body, req, res } as never);
+      const result = await def.handle({ user, authMethod, query, body, req, res } as never);
       if (!result) return;
 
       return res.status(result.status ?? 200).json(result.json);

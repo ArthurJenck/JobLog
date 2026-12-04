@@ -1,20 +1,31 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+const WRITE_SCOPE = 'applications:readwrite';
 
 export function AutomationAccess() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canWrite, setCanWrite] = useState(false);
+  const [allowWrite, setAllowWrite] = useState(false);
 
   useEffect(() => {
     fetch('/api/automation/key', { credentials: 'include' })
       .then((response) => {
         if (!response.ok) throw new Error('load failed');
-        return response.json() as Promise<{ configured: boolean }>;
+        return response.json() as Promise<{ configured: boolean; scopes?: string[] }>;
       })
-      .then((data) => setConfigured(data.configured))
+      .then((data) => {
+        const write = Boolean(data.scopes?.includes(WRITE_SCOPE));
+        setConfigured(data.configured);
+        setCanWrite(write);
+        setAllowWrite(write);
+      })
       .catch(() => toast.error("Impossible de charger l'accès n8n"));
   }, []);
 
@@ -25,11 +36,14 @@ export function AutomationAccess() {
       const response = await fetch('/api/automation/key', {
         method: 'POST',
         credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scopes: allowWrite ? [WRITE_SCOPE] : [] }),
       });
       if (!response.ok) throw new Error('generate failed');
-      const data = await response.json() as { token: string };
+      const data = await response.json() as { token: string; scopes?: string[] };
       setToken(data.token);
       setConfigured(true);
+      setCanWrite(Boolean(data.scopes?.includes(WRITE_SCOPE)));
     } catch {
       toast.error('Impossible de générer la clé n8n');
     } finally {
@@ -48,6 +62,7 @@ export function AutomationAccess() {
       if (!response.ok) throw new Error('revoke failed');
       setToken('');
       setConfigured(false);
+      setCanWrite(false);
       toast.success('Clé n8n révoquée');
     } catch {
       toast.error('Impossible de révoquer la clé n8n');
@@ -68,13 +83,31 @@ export function AutomationAccess() {
   return (
     <div className="rounded-lg border p-4 flex flex-col gap-3">
       <div>
-        <p className="text-sm font-medium">Accès n8n aux plateformes</p>
+        <p className="text-sm font-medium">Accès n8n</p>
         <p className="text-xs text-muted-foreground mt-1">
-          Cette clé permet uniquement de lire la liste de tes plateformes. Elle ne permet pas de modifier JobLog.
+          Par défaut, cette clé permet uniquement de lire la liste de tes plateformes.
         </p>
       </div>
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id="automation-applications-write"
+          checked={allowWrite}
+          disabled={busy || configured === null}
+          onCheckedChange={(value) => setAllowWrite(value === true)}
+        />
+        <Label htmlFor="automation-applications-write" className="text-xs font-normal leading-snug">
+          Autoriser aussi la lecture et la gestion des candidatures : la clé pourra lire tes candidatures et tes
+          offres (sans les notes ni les contacts), ajouter une offre, changer un statut et ajouter un entretien ou un
+          événement. Elle ne pourra ni supprimer, ni modifier l'historique, les notes, les contacts ou les relances.
+          Garde-la secrète : elle n'expire pas tant que tu ne la révoques pas. S'applique à la prochaine clé générée.
+        </Label>
+      </div>
       <p className="text-xs text-muted-foreground">
-        {configured === null ? 'Chargement…' : configured ? 'Clé active' : 'Aucune clé active'}
+        {configured === null
+          ? 'Chargement…'
+          : configured
+            ? canWrite ? 'Clé active — plateformes + lecture et gestion des candidatures' : 'Clé active — lecture des plateformes'
+            : 'Aucune clé active'}
       </p>
       {token && (
         <div className="flex flex-col gap-2">
